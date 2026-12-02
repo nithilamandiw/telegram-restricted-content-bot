@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import time
 from html import escape
 from weakref import WeakValueDictionary
 
@@ -41,6 +42,9 @@ STATES = {
 HELP = (
     "📥 <b>Telegram Restricted Content Bot</b>\n\n"
     "Send a <b>Telegram post link</b> to get its text or original file.\n\n"
+    "Use <code>/clone POST_LINK</code> to copy files and captions from that post onward "
+    "into a new private channel. Topic posts stay within their topic. "
+    "This is a one-time copy; unfinished copies resume after restarts.\n\n"
     "🔐 <b>From a private channel?</b>\n"
     "<b>1.</b> Send the channel’s invite link.\n"
     "<b>2.</b> I join or request admin approval.\n"
@@ -73,6 +77,8 @@ def home_buttons(*, refresh: bool = False) -> InlineKeyboardMarkup:
 
 def job_buttons(job: Job) -> InlineKeyboardMarkup:
     rows = [[InlineKeyboardButton(text="↗ Open post", url=job.link)]]
+    if job.destination_link:
+        rows.append([InlineKeyboardButton(text="🔐 Open copied channel", url=job.destination_link)])
     if job.state in PENDING:
         rows[0].insert(0, InlineKeyboardButton(text="✕ Cancel", callback_data=f"cancel:{job.id}"))
     rows.append([InlineKeyboardButton(text="📋 My requests", callback_data="ui:status")])
@@ -100,6 +106,17 @@ def job_card(
     stage = stage if job.state in ("queued", "downloading", "uploading") else job.state
     icon, title, hint = STATES.get(stage or job.state, STATES["queued"])
     lines = [f"{icon} <b>{title}</b>", f"Request <code>#{job.id}</code>"]
+    if job.kind == "clone":
+        lines.append("Private channel copy")
+        if job.clone_summary:
+            lines.append(escape(job.clone_summary))
+        if job.retry_at > time.time() and job.state == "queued":
+            lines.append("Waiting for Telegram’s rate limit; copying will resume automatically.")
+        hint = {
+            "done": "Your copied files are ready in the private channel.",
+            "cancelled": "Copy stopped. Any files already copied remain in the channel.",
+            "failed": "Copy stopped. Any partial channel is preserved.",
+        }.get(job.state, "Copying files into a private channel.")
     if filename:
         lines.append(escape(filename[:160]))
     lines.append("")
@@ -126,6 +143,10 @@ def status_card(jobs: list[Job]) -> str:
     for job in jobs:
         icon, title, _ = STATES.get(job.state, STATES["queued"])
         lines.append(f"{icon} <code>#{job.id}</code> · {escape(title)}")
+        if job.clone_summary:
+            lines.append(escape(job.clone_summary))
+        if job.destination_link:
+            lines.append(f'<a href="{escape(job.destination_link, quote=True)}">Copied channel</a>')
         if job.error:
             lines.append(escape(job.error[:160]))
         lines.append("")

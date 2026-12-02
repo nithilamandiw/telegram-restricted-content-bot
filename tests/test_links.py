@@ -17,8 +17,8 @@ from telegram_downloader.links import (
         ("https://t.me/s/channel_name/123", MessageLink("channel_name", 123)),
         ("https://telegram.me/channel_name/123", MessageLink("channel_name", 123)),
         ("https://t.me/c/1234567890/987", MessageLink(-1001234567890, 987)),
-        ("https://t.me/c/1234567890/10/987?single", MessageLink(-1001234567890, 987)),
-        ("https://t.me/channel_name/10/987", MessageLink("channel_name", 987)),
+        ("https://t.me/c/1234567890/10/987?single", MessageLink(-1001234567890, 987, 10)),
+        ("https://t.me/channel_name/10/987", MessageLink("channel_name", 987, 10)),
         ("https://t.me/c/555/12", MessageLink(-1000000000555, 12)),
     ],
 )

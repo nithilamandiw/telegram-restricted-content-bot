@@ -45,7 +45,9 @@ def pg_url():
 @pytest.fixture
 def pg_store(settings, pg_url):
     database = JobStore(settings.jobs_path, database_url=pg_url)
-    database.db.execute("TRUNCATE jobs, invitations, user_invites RESTART IDENTITY")
+    database.db.execute(
+        "TRUNCATE jobs, invitations, user_invites, clone_jobs, clone_items RESTART IDENTITY"
+    )
     yield database
     database.close()
 

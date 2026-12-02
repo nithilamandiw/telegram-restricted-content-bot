@@ -13,6 +13,7 @@ class InvalidLink(ValueError):
 class MessageLink:
     peer: int | str
     message_id: int
+    topic_id: int | None = None
 
 
 @dataclass(frozen=True)
@@ -83,7 +84,7 @@ def parse_message_link(text: str) -> MessageLink:
             raise ValueError
         if isinstance(peer, int) and peer < -(2**63):
             raise ValueError
-        return MessageLink(peer, int(ids[-1]))
+        return MessageLink(peer, int(ids[-1]), int(ids[0]) if len(ids) == 2 else None)
     except (ValueError, IndexError):
         raise InvalidLink(
             "Send one message link, such as https://t.me/channel/123 or "

@@ -1,5 +1,49 @@
 # Verification record
 
+## Private-channel copies
+
+Verified offline on December 2, 2026 with Python 3.12.16: **224 tests passed**, including
+the complete suite against SQLite and a disposable PostgreSQL 16.2 instance. The test
+server was stopped after the run. Ruff lint, formatting, and Git whitespace checks passed.
+No production database, Telegram session, or live channel was used for these tests.
+
+Clone coverage includes command parsing and access controls, inclusive starting posts,
+fixed end boundaries, topic inference and mismatch rejection, file/caption ordering,
+MP4 metadata, individual album members, unsupported/deleted/oversized/protected files,
+empty sources, all-file failures, streamed reports, queue limits, approval waits,
+persisted flood waits, cancellation, revoked requester access, and disk/access failures.
+Recovery tests interrupt source scanning, channel creation, media staging, publishing,
+the last file checkpoint, and report delivery. They verify same-channel recovery,
+saved publication identities, reconciliation after lost responses, and stopping on
+unconfirmed publication. Both databases cover additive migration of existing jobs,
+repeated startup, clone execution, and manifest/history cleanup.
+
+Live clone behavior remains **unverified**. Use a source channel and forum group you
+control, with small files, and an allowlisted bot user:
+
+1. Put several files, an MP4, a photo, and a text-only message into the source. Send
+   `/clone` with a post in the middle. Add another file after scanning begins. Verify
+   only the bounded range appears, in order, with matching bytes and captions.
+2. Verify the destination is private, owned by the shared account, and its final
+   invite lets the requester join as a subscriber. Ordinary post links must still
+   deliver directly into the bot chat.
+3. Clone a forum post using both long and short topic links. Verify adjacent topics
+   and General-topic posts are excluded; deliberately mismatched topic links fail.
+4. Restart the worker during a multi-file copy. Verify it keeps the same destination,
+   resumes confirmed progress, and does not duplicate accepted files. If delivery
+   cannot be confirmed, expect an inspection-needed failure and inspect the channel.
+5. Include a file above the configured size cap. Verify other files finish and the
+   skipped-file report includes the source link and reason. An all-skipped batch
+   must report failure; text-only ranges must not create a channel.
+6. Cancel a running batch. Verify remaining files stop, its partial channel remains,
+   and restarting the worker does not resume the cancelled request.
+7. For an approval-required source, submit its invite, then `/clone POST_LINK`.
+   Approve the shared account and verify copying begins automatically.
+
+Do not trigger real flood limits or disk exhaustion; those paths use fake transports
+in the automated tests. Live completion and throughput should be recorded here only
+after they have actually been checked.
+
 ## Two-hour request history
 
 Verified on November 17, 2026: all 179 tests passed with SQLite and a disposable

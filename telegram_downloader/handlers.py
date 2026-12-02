@@ -144,6 +144,24 @@ def make_router(settings: Settings, store: JobStore, service: TransferService) -
             else notice("📋 Nothing to cancel", "No matching pending requests in your account."),
         )
 
+    @router.message(Command("clone"))
+    async def clone_command(message: Message):
+        parts = message.text.split(maxsplit=1)
+        if len(parts) != 2:
+            await answer(message, "Use /clone https://t.me/channel/123.")
+            return
+        try:
+            job = service.enqueue(
+                message.from_user.id, message.chat.id, parts[1].strip(), start=False, kind="clone"
+            )
+        except (InvalidLink, QueueFull, TransferError) as exc:
+            await answer(message, notice("⚠️ Request not added", str(exc)), home_buttons())
+            return
+        try:
+            await service.cards.show(job)
+        finally:
+            service.wakeup.set()
+
     @router.message(F.text)
     async def link_message(message: Message):
         if message.text.startswith("/"):

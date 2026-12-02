@@ -5,6 +5,7 @@ import logging
 import shutil
 import tempfile
 import time
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from aiogram import Bot
@@ -17,7 +18,7 @@ from aiogram.types import FSInputFile, LinkPreviewOptions
 from telethon import TelegramClient, errors, types
 
 from .config import Settings
-from .errors import SourceAccessError, TransferError, user_error
+from .errors import SourceAccessError, StorageError, TransferError, user_error
 from .joins import JoinService
 from .links import parse_message_link
 from .presentation import StatusCards
@@ -129,9 +130,19 @@ class TransferService:
         self.cards = StatusCards(bot, store)
         self.joins = JoinService(settings, store, client, self.notify, self.wakeup)
 
-    def enqueue(self, user_id: int, chat_id: int, link: str, *, start: bool = True) -> Job:
+    def enqueue(
+        self,
+        user_id: int,
+        chat_id: int,
+        link: str,
+        *,
+        start: bool = True,
+        kind: str = "download",
+    ) -> Job:
         parse_message_link(link)
-        job = self.store.enqueue(user_id, chat_id, link, self.settings.max_pending_per_user)
+        job = self.store.enqueue(
+            user_id, chat_id, link, self.settings.max_pending_per_user, kind=kind
+        )
         if start:
             self.wakeup.set()
         return job
@@ -175,7 +186,10 @@ class TransferService:
             self.wakeup.clear()
             job = self.store.claim_next()
             if job is None:
-                await self.wakeup.wait()
+                try:
+                    await asyncio.wait_for(self.wakeup.wait(), timeout=30)
+                except TimeoutError:
+                    pass
                 continue
             # No await between claiming a job and registering its cancellable task.
             self.active_id = job.id
@@ -264,6 +278,11 @@ class TransferService:
             raise
 
     async def execute(self, job: Job) -> None:
+        if job.kind == "clone":
+            from .clone import CloneService
+
+            await CloneService(self).execute(job)
+            return
         progress = Progress(self.cards, job, self.settings.progress_interval_seconds)
         try:
             async with asyncio.timeout(self.settings.transfer_timeout_seconds):
@@ -291,7 +310,9 @@ class TransferService:
             logger.warning("Job %s failed (%s)", job.id, type(exc).__name__)
             await self.notify(job, f"Job #{job.id} failed: {text}")
 
-    async def send_media(self, job: Job, message, progress: Progress) -> None:
+    @asynccontextmanager
+    async def downloaded_media(self, job: Job, message, progress: Progress):
+        self.store.set_state(job.id, "downloading")
         directory: Path | None = None
         try:
             progress.filename = message.file.name or "Original file"
@@ -300,7 +321,7 @@ class TransferService:
                 raise TransferError("This file exceeds the configured upload size limit.")
             free = shutil.disk_usage(self.settings.downloads_dir).free
             if free < size + self.settings.min_free_disk_bytes:
-                raise TransferError("The server has insufficient disk space for this download.")
+                raise StorageError("The server has insufficient disk space for this download.")
             directory = Path(
                 tempfile.mkdtemp(prefix=f"job-{job.id}-", dir=self.settings.downloads_dir)
             )
@@ -311,7 +332,7 @@ class TransferService:
                 if max(current, total) > self.settings.max_file_bytes:
                     raise TransferError("This file exceeds the configured upload size limit.")
                 if shutil.disk_usage(directory).free < self.settings.min_free_disk_bytes:
-                    raise TransferError("The server ran out of available disk space.")
+                    raise StorageError("The server ran out of available disk space.")
                 await progress.update("downloading", current, total)
 
             async def download():
@@ -332,6 +353,13 @@ class TransferService:
                 raise TransferError("This file exceeds the configured upload size limit.")
             if not downloaded.stat().st_size:
                 raise TransferError("Telegram returned an empty file.")
+            yield downloaded
+        finally:
+            if directory is not None:
+                await asyncio.to_thread(shutil.rmtree, directory, True)
+
+    async def send_media(self, job: Job, message, progress: Progress) -> None:
+        async with self.downloaded_media(job, message, progress) as downloaded:
             self.store.set_state(job.id, "uploading")
             await progress.update("uploading", force=True)
 
@@ -372,6 +400,3 @@ class TransferService:
                 )
 
             await bot_request(upload, upload=True)
-        finally:
-            if directory is not None:
-                await asyncio.to_thread(shutil.rmtree, directory, True)

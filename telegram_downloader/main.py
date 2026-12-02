@@ -48,7 +48,9 @@ def account_client(settings: Settings, *, use_file: bool = False) -> TelegramCli
         settings.api_id,
         settings.api_hash,
         flood_sleep_threshold=0,
-        request_retries=3,
+        # Application wrappers retry reads; creation RPCs must never be replayed blindly.
+        request_retries=0,
+        raise_last_call_error=True,
         connection_retries=3,
     )
 
@@ -101,6 +103,7 @@ async def serve(settings: Settings, *, handle_signals: bool = True) -> None:
                 [
                     BotCommand(command="start", description="Start the bot"),
                     BotCommand(command="help", description="Download instructions"),
+                    BotCommand(command="clone", description="Copy files into a private channel"),
                     BotCommand(command="status", description="Your recent requests"),
                     BotCommand(command="cancel", description="Cancel your pending requests"),
                 ]

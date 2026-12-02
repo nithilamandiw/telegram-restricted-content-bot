@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import sqlite3
 import time
 from collections.abc import Mapping
@@ -31,6 +32,10 @@ class Job:
     invite_hash: str | None = None
     approval_deadline: float | None = None
     status_message_id: int | None = None
+    kind: str = "download"
+    retry_at: float = 0
+    destination_link: str | None = None
+    clone_summary: str | None = None
 
 
 @dataclass(frozen=True)
@@ -51,6 +56,7 @@ class JobStore:
             self.db = PostgresDatabase(database_url)
             try:
                 self._prepare_postgres()
+                self._prepare_clones()
             except BaseException:
                 self.db.close()
                 raise
@@ -93,6 +99,112 @@ class JobStore:
                 self.db.execute("ALTER TABLE jobs ADD COLUMN approval_deadline REAL")
             if "status_message_id" not in columns:
                 self.db.execute("ALTER TABLE jobs ADD COLUMN status_message_id INTEGER")
+        self._prepare_clones()
+
+    def _prepare_clones(self) -> None:
+        additions = {
+            "kind": "TEXT NOT NULL DEFAULT 'download'",
+            "retry_at": "DOUBLE PRECISION NOT NULL DEFAULT 0",
+            "destination_link": "TEXT",
+            "clone_summary": "TEXT",
+        }
+        with self.db:
+            columns = (
+                set()
+                if self.postgres
+                else {row["name"] for row in self.db.execute("PRAGMA table_info(jobs)")}
+            )
+            for name, definition in additions.items():
+                if self.postgres or name not in columns:
+                    optional = "IF NOT EXISTS " if self.postgres else ""
+                    self.db.execute(f"ALTER TABLE jobs ADD COLUMN {optional}{name} {definition}")
+            self.db.execute(
+                "CREATE TABLE IF NOT EXISTS clone_jobs "
+                "(job_id BIGINT PRIMARY KEY, data TEXT NOT NULL)"
+            )
+            self.db.execute(
+                "CREATE TABLE IF NOT EXISTS clone_items ("
+                "job_id BIGINT NOT NULL, message_id BIGINT NOT NULL, "
+                "state TEXT NOT NULL, data TEXT NOT NULL, error TEXT, "
+                "PRIMARY KEY(job_id, message_id))"
+            )
+
+    def clone_data(self, job_id: int) -> dict:
+        row = self.db.execute("SELECT data FROM clone_jobs WHERE job_id=?", (job_id,)).fetchone()
+        return json.loads(row["data"]) if row else {}
+
+    def save_clone(self, job_id: int, data: dict) -> None:
+        with self.db:
+            self.db.execute(
+                "INSERT INTO clone_jobs(job_id,data) VALUES (?,?) "
+                "ON CONFLICT(job_id) DO UPDATE SET data=excluded.data",
+                (job_id, json.dumps(data)),
+            )
+
+    def add_clone_item(self, job_id: int, message_id: int, data: dict) -> None:
+        with self.db:
+            self.db.execute(
+                "INSERT INTO clone_items(job_id,message_id,state,data) VALUES (?,?,'pending',?) "
+                "ON CONFLICT(job_id,message_id) DO NOTHING",
+                (job_id, message_id, json.dumps(data)),
+            )
+
+    def clone_item(self, job_id: int) -> dict | None:
+        row = self.db.execute(
+            "SELECT * FROM clone_items WHERE job_id=? AND state NOT IN ('done','skipped') "
+            "ORDER BY message_id LIMIT 1",
+            (job_id,),
+        ).fetchone()
+        return dict(row) | {"data": json.loads(row["data"])} if row else None
+
+    def save_clone_item(
+        self, job_id: int, message_id: int, state: str, data: dict, error: str | None = None
+    ) -> None:
+        with self.db:
+            self.db.execute(
+                "UPDATE clone_items SET state=?, data=?, error=? WHERE job_id=? AND message_id=?",
+                (state, json.dumps(data), error, job_id, message_id),
+            )
+
+    def clone_counts(self, job_id: int) -> dict[str, int]:
+        counts = {
+            row["state"]: row["total"]
+            for row in self.db.execute(
+                "SELECT state,count(*) AS total FROM clone_items WHERE job_id=? GROUP BY state",
+                (job_id,),
+            ).fetchall()
+        }
+        return {
+            "total": sum(counts.values()),
+            "copied": counts.get("done", 0),
+            "skipped": counts.get("skipped", 0),
+        }
+
+    def clone_skips(self, job_id: int, after: int = 0) -> list[dict]:
+        return [
+            dict(row)
+            for row in self.db.execute(
+                "SELECT message_id,error FROM clone_items WHERE job_id=? AND state='skipped' "
+                "AND message_id>? ORDER BY message_id LIMIT 20",
+                (job_id, after),
+            ).fetchall()
+        ]
+
+    def clone_view(self, job_id: int, summary: str, link: str | None = None) -> None:
+        with self.db:
+            self.db.execute(
+                "UPDATE jobs SET clone_summary=?, destination_link=coalesce(?,destination_link) "
+                "WHERE id=?",
+                (summary, link, job_id),
+            )
+
+    def defer_clone(self, job_id: int, seconds: int) -> None:
+        with self.db:
+            self.db.execute(
+                "UPDATE jobs SET state='queued',retry_at=?,updated_at=CURRENT_TIMESTAMP "
+                f"WHERE id=? AND state IN ({PENDING_SQL})",
+                (time.time() + seconds + 1, job_id, *PENDING),
+            )
 
     def _prepare_postgres(self) -> None:
         with self.db:
@@ -138,7 +250,11 @@ class JobStore:
     def _job(row: sqlite3.Row | Mapping) -> Job:
         return Job(**{key: row[key] for key in Job.__dataclass_fields__})
 
-    def enqueue(self, user_id: int, chat_id: int, link: str, limit: int) -> Job:
+    def enqueue(
+        self, user_id: int, chat_id: int, link: str, limit: int, *, kind: str = "download"
+    ) -> Job:
+        if kind not in {"download", "clone"}:
+            raise ValueError("Invalid job kind")
         with self.db:
             if self.postgres:
                 self.db.execute("SELECT pg_advisory_xact_lock(?)", (user_id,))
@@ -154,14 +270,15 @@ class JobStore:
                 )
             invite = self.latest_invite(user_id)
             row = self.db.execute(
-                "INSERT INTO jobs(user_id, chat_id, link, state, invite_hash, approval_deadline) "
-                "VALUES (?, ?, ?, 'queued', ?, ?) RETURNING *",
+                "INSERT INTO jobs(user_id,chat_id,link,state,invite_hash,approval_deadline,kind) "
+                "VALUES (?, ?, ?, 'queued', ?, ?, ?) RETURNING *",
                 (
                     user_id,
                     chat_id,
                     link,
                     invite.invite_hash if invite else None,
                     time.time() + 86400 if invite else None,
+                    kind,
                 ),
             ).fetchone()
         return self._job(row)
@@ -171,8 +288,9 @@ class JobStore:
             if not self.postgres:
                 self.db.execute("BEGIN IMMEDIATE")
             row = self.db.execute(
-                "SELECT * FROM jobs WHERE state='queued' ORDER BY id LIMIT 1"
-                + (" FOR UPDATE SKIP LOCKED" if self.postgres else "")
+                "SELECT * FROM jobs WHERE state='queued' AND retry_at<=? ORDER BY id LIMIT 1"
+                + (" FOR UPDATE SKIP LOCKED" if self.postgres else ""),
+                (time.time(),),
             ).fetchone()
             if row is None:
                 return None
@@ -203,6 +321,12 @@ class JobStore:
         boundary = cutoff if self.postgres else cutoff.strftime("%Y-%m-%d %H:%M:%S")
         placeholders = ",".join("?" for _ in FINISHED)
         with self.db:
+            for table in ("clone_items", "clone_jobs"):
+                self.db.execute(
+                    f"DELETE FROM {table} WHERE job_id IN "
+                    f"(SELECT id FROM jobs WHERE state IN ({placeholders}) AND updated_at<=?)",
+                    (*FINISHED, boundary),
+                )
             result = self.db.execute(
                 f"DELETE FROM jobs WHERE state IN ({placeholders}) AND updated_at<=?",
                 (*FINISHED, boundary),
@@ -233,10 +357,17 @@ class JobStore:
 
     def recover(self) -> list[Job]:
         with self.db:
-            rows = self.db.execute("SELECT * FROM jobs WHERE state IN (?, ?, ?)", ACTIVE).fetchall()
+            rows = self.db.execute(
+                "SELECT * FROM jobs WHERE kind='download' AND state IN (?, ?, ?)",
+                ACTIVE,
+            ).fetchall()
             self.db.execute(
                 "UPDATE jobs SET state='interrupted', error='Bot restarted; send the link again.', "
-                "updated_at=CURRENT_TIMESTAMP WHERE state IN (?, ?, ?)",
+                "updated_at=CURRENT_TIMESTAMP WHERE kind='download' AND state IN (?, ?, ?)",
+                ACTIVE,
+            )
+            self.db.execute(
+                "UPDATE jobs SET state='queued' WHERE kind='clone' AND state IN (?, ?, ?)",
                 ACTIVE,
             )
         return [self._job(row) for row in rows]

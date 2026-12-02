@@ -10,6 +10,10 @@ class TransferError(Exception):
     """An error whose message is safe to show to a requester."""
 
 
+class StorageError(TransferError):
+    """A storage failure stops a batch instead of skipping every remaining file."""
+
+
 class SourceAccessError(TransferError):
     def __init__(self):
         super().__init__(
@@ -23,6 +27,10 @@ def user_error(exc: Exception) -> str:
         return str(exc)
     if isinstance(exc, errors.ChatForwardsRestrictedError):
         return "Telegram blocked access to protected content. This post could not be downloaded."
+    if isinstance(exc, errors.ChatWriteForbiddenError):
+        return "The shared account can no longer publish to the destination channel."
+    if isinstance(exc, errors.UserRestrictedError):
+        return "Telegram has restricted the shared account from creating channels."
     if isinstance(exc, (errors.UnauthorizedError, errors.AuthKeyError)):
         return "The shared account session expired. Ask the owner to run the terminal login again."
     if isinstance(exc, (errors.ChannelPrivateError, errors.ChatAdminRequiredError)):

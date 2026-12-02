@@ -69,12 +69,13 @@ async def test_all_commands_and_downloads_enforce_allowlist(settings, store, cli
                 "/start",
                 "/help",
                 "/status",
+                "/clone https://t.me/channel/2",
                 f"/cancel {owner_job.id}",
                 "https://t.me/channel/2",
             ]
         ):
             await dispatcher.feed_update(bot, Update(update_id=index, message=message(999, text)))
-        assert len(session.requests) == 5
+        assert len(session.requests) == 6
         assert all("private" in request.text for request in session.requests)
         assert store.list_for_user(999) == []
         assert store.list_for_user(101)[0].state == "queued"
@@ -96,5 +97,38 @@ async def test_all_commands_and_downloads_enforce_allowlist(settings, store, cli
             bot, Update(update_id=24, message=message(101, "/cancel 9999999999999999999999"))
         )
         assert "Use /cancel" in session.requests[-1].text
+    finally:
+        await bot.session.close()
+
+
+async def test_clone_command_validation_and_ordinary_links(settings, store, client):
+    session = RecordingSession()
+    bot = Bot(settings.bot_token, session=session)
+    service = TransferService(settings, store, client, bot)
+    dispatcher = Dispatcher()
+    dispatcher.include_router(make_router(settings, store, service))
+    try:
+        for index, text in enumerate(
+            [
+                "/clone",
+                "/clone https://example.com/file",
+                "/clone https://t.me/+invite",
+                "/clone https://t.me/channel/1 https://t.me/channel/2",
+            ]
+        ):
+            await dispatcher.feed_update(bot, Update(update_id=index, message=message(101, text)))
+        assert store.list_for_user(101) == []
+        for index, text in enumerate(
+            [
+                "/clone https://t.me/channel/10/12",
+                "https://t.me/channel/12",
+            ],
+            10,
+        ):
+            await dispatcher.feed_update(bot, Update(update_id=index, message=message(101, text)))
+        jobs = store.list_for_user(101)
+        assert [job.kind for job in jobs] == ["download", "clone"]
+        assert all(job.status_message_id for job in jobs)
+        assert service.wakeup.is_set()
     finally:
         await bot.session.close()

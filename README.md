@@ -7,14 +7,16 @@ and a local Telegram Bot API server.
 
 - Public channel, private channel/group, and topic message links.
 - Text posts with line breaks and emoji; long text is split into ordered messages.
+- `/clone POST_LINK`: copy files from that post onward into a new private channel,
+  with durable progress and automatic restart recovery.
 - Private invite joining, with automatic download after admin approval (up to 24 hours).
 - Files up to **2,000,000,000 bytes**, without loading the whole file into memory.
 - One transfer at a time; five pending requests per user, including the active request.
 - Progress, cancellation, two-hour finished-request history, restart recovery, and file cleanup.
 - Formatted status cards, progress bars, and buttons for Cancel, Open post, and My requests.
 
-Only the linked message is processed. There is no bulk download,
-web dashboard, or per-user account login. Everyone on the allowlist uses the shared
+Ordinary links process only the linked message; `/clone` explicitly requests a batch.
+There is no web dashboard or per-user account login. Everyone on the allowlist uses the shared
 account's access to **all accessible channels and groups**. Private user conversations
 are excluded. Choose your allowlist accordingly.
 
@@ -119,6 +121,7 @@ use the same formatting; original source text and file captions keep their exist
 | --- | --- |
 | `/start` or `/help` | Instructions |
 | One message link | Queue delivery of its text or media |
+| `/clone POST_LINK` | Copy files from that post onward into a new private channel |
 | One private invite link | Join, or request admin approval, using the shared account |
 | `/status` | Your ten most recent jobs and failure reasons |
 | `/cancel 12` | Cancel your pending job #12 |
@@ -160,8 +163,9 @@ Duplicate invites reuse the existing join request. Cancelling a waiting download
 stops its checks; it does not leave the channel or withdraw a submitted join request.
 
 On restart, ordinary queued and active jobs are marked `interrupted`, stale job directories are
-removed, and still-allowlisted requesters are asked to resubmit. Jobs are never silently
-replayed. Waiting-for-approval jobs are preserved and resume checking with their original
+removed, and still-allowlisted requesters are asked to resubmit. Ordinary downloads are never
+silently replayed. Clone jobs resume from their saved checkpoints in the same destination.
+Waiting-for-approval jobs are preserved and resume checking with their original
 invitation association and deadline. Graceful shutdown also cleans the active download.
 `/status` retains the interruption even when its notification cannot be delivered.
 
@@ -182,6 +186,56 @@ Rebuild only the bot to deploy code changes:
 docker compose up -d --no-deps --build bot
 ```
 
+## Copy files into a private channel
+
+Send a starting post link with the command:
+
+```text
+/clone https://t.me/channel_name/123
+/clone https://t.me/c/1234567890/10/123
+```
+
+The bot snapshots the latest message ID when source access becomes available, then
+copies files from the starting post through that boundary, oldest first. Later posts
+are excluded. For forum groups, only the starting post's topic is copied, including
+when a short post link omits the topic ID. An explicit topic ID must match the post.
+For private sources, send the invite first, using the same approval flow as downloads.
+
+Each command creates a private broadcast channel named `Source title — Copy #123`.
+The shared user account creates, owns, and uploads into it; the bot provides progress
+and the invite link. The invite has no expiry and can be shared. Recipients join as
+subscribers; ownership is not transferred. No channel is created for an empty range
+or a range containing only unsupported attachments.
+
+Files retain their bytes and plain-text captions (up to 1,024 UTF-16 units). MP4s
+remain playable videos; other files, including photos, are sent as documents. Album
+members are copied individually, only within the selected range. Standalone text,
+web previews, and service messages are omitted. Deleted, oversized, unsupported, or
+individually denied attachments are skipped. The final card shows copied/skipped
+counts and an **Open copied channel** button. A `skipped-files.txt` attachment lists
+skipped source links and reasons. If no file succeeds, the request reports failure.
+
+The batch shares the existing one-worker queue and five-pending-requests limit.
+Files are streamed one at a time with the existing disk and size checks. The transfer
+timeout applies separately to each file. Long Telegram flood waits are persisted and
+release the queue; delayed work is checked at least every 30 seconds. There is no
+additional total-file cap and no ongoing synchronization of future posts.
+
+Clone progress survives restarts on both SQLite and PostgreSQL, including Heroku's
+ephemeral filesystem. The same channel and manifest are reused; temporary files can
+be downloaded again. The worker records channel-creation intent and each publication
+before making the request. Lost responses are reconciled against owned channels and
+destination history. If the outcome cannot be established, the request stops with an
+inspection-needed error instead of repeating an uncertain creation or publication.
+Inspect the shared account and any partial channel before submitting another command.
+
+`/cancel` stops remaining work and preserves the partial channel. Account-wide access,
+destination permissions, and disk failures also stop the batch. Already-accepted files
+remain. Removing the requester from the allowlist prevents restart recovery. Channels
+are never automatically deleted. Finished clone metadata and file manifests expire
+after the existing two-hour history window; sent cards, reports, and channels remain.
+An uncertain skipped-report delivery is reported on the card and is not silently replayed.
+
 ## Configuration and storage
 
 | Variable | Default / purpose |
@@ -194,7 +248,7 @@ docker compose up -d --no-deps --build bot
 | `MAX_FILE_BYTES` | `2000000000`; may be lowered |
 | `MAX_PENDING_PER_USER` | `5`, including the active job and posts awaiting approval |
 | `MIN_FREE_DISK_BYTES` | `67108864`; disk reserve for downloads |
-| `TRANSFER_TIMEOUT_SECONDS` | `7200`; total time for a transfer |
+| `TRANSFER_TIMEOUT_SECONDS` | `7200`; total time for a transfer, or per file for `/clone` |
 | `PROGRESS_INTERVAL_SECONDS` | `5`; minimum interval between progress edits |
 | `BOT_API_IMAGE` | `aiogram/telegram-bot-api:latest`; set an image digest for a fixed deployment |
 
