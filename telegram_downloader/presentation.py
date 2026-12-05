@@ -53,6 +53,7 @@ HELP = (
     "💬 Text · 🖼 Photos · 🎬 Videos · 📎 Files up to 2 GB\n\n"
     "I wait up to 24 hours for approval. Telegram may block protected posts.\n"
     "Finished request history clears after 2 hours.\n"
+    "Use /speedtest to check server download/upload speed and HTTP latency.\n"
     "Use the buttons below, or /status and /cancel."
 )
 

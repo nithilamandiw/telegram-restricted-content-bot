@@ -225,6 +225,22 @@ back into Heroku PostgreSQL.
 
 ## Investigating slow transfers
 
+Send **`/speedtest`** (or `/speed`) to the bot while it is idle. It reports the
+EC2 server's download speed, upload speed (Mbps and MB/s), and HTTP latency to
+Cloudflare. The fixed HTTPS test uses a 10 MB download and 4 MB synthetic upload,
+takes at most 45 seconds, and has a five-minute cooldown. New file transfers wait
+until the test completes; tests are refused if a transfer is already running.
+Existing allowlist/private-chat restrictions apply.
+
+This tests EC2's HTTP connection to a public measurement server, not your phone's
+connection or Telegram's throughput. A fast result alongside slow Telegram
+transfers helps separate general connectivity from Telegram-specific behavior.
+Latency uses three warm-connection HTTP samples rather than ICMP. Request overhead
+and the small sample can understate a high-capacity link. The endpoints are the
+ones used by [Cloudflare's speed-test client](https://github.com/cloudflare/speedtest).
+Requests contain synthetic data only; no Telegram media, sessions, or credentials
+are included. About 4 MB per test counts as outbound traffic.
+
 The bot includes `cryptg`, the native accelerator
 [recommended by Telethon](https://docs.telethon.dev/en/stable/basic/installation.html).
 Startup logs report `Telegram encryption backend: cryptg`. It accelerates the
@@ -260,7 +276,7 @@ Rebuilding is required to install updated Python dependencies inside the image.
 
 Verified locally on December 5, 2026:
 
-- Application suite: 212 passed; 20 PostgreSQL cases skipped because no disposable
+- Application suite: 229 passed; 20 PostgreSQL cases skipped because no disposable
   PostgreSQL test database was configured.
 - Ruff, shell syntax, and Git whitespace checks passed.
 - Rendered EC2 Compose configuration verified private networking, persistent paths,
@@ -271,6 +287,10 @@ Verified locally on December 5, 2026:
 - Native `cryptg` encryption/decryption passed a local round-trip check. Tests
   cover slow progress edits, bounded background work, cancellation, rate limits,
   and transfer timing logs. Live EC2 throughput has not been benchmarked.
+- `/speedtest` tests cover access restrictions, sample sizes, invalid responses,
+  cooldown, concurrent transfers, and shutdown cleanup. A full 10 MB download /
+  4 MB upload check succeeded against Cloudflare from the development machine;
+  those measurements are not EC2 results.
 
 Docker was not running locally, so image builds and container startup were not
 tested. Real EC2 boot, Telegram login, large-file throughput, and the Heroku

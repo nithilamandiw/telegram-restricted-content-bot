@@ -19,6 +19,7 @@ from .config import Settings
 from .errors import TransferError
 from .links import InvalidLink, parse_invite_link
 from .presentation import HELP, home_buttons, notice, status_card
+from .speedtest import SpeedTestUnavailable
 from .store import JobStore, QueueFull
 from .transfer import TransferService, bot_request
 
@@ -115,6 +116,34 @@ def make_router(settings: Settings, store: JobStore, service: TransferService) -
     async def status_command(message: Message):
         jobs = store.list_for_user(message.from_user.id)
         await answer(message, status_card(jobs), home_buttons(refresh=True))
+
+    @router.message(Command("speedtest", "speed"))
+    async def speedtest_command(message: Message):
+        if len(message.text.split()) != 1:
+            await answer(message, "Use /speedtest without arguments.")
+            return
+        card = None
+
+        async def started():
+            nonlocal card
+            card = await answer(
+                message,
+                notice(
+                    "🌐 Testing server network",
+                    "Measuring download, upload, and HTTP latency to Cloudflare. "
+                    "Uses about 14 MB and takes up to 45 seconds.",
+                ),
+            )
+
+        try:
+            result = await service.speedtest.run(started)
+            text = result.text()
+        except SpeedTestUnavailable as exc:
+            text = notice("🌐 Speed test unavailable", str(exc))
+        if card is None:
+            await answer(message, text)
+        else:
+            await edit(message, card.message_id, text)
 
     @router.message(Command("cancel"))
     async def cancel_command(message: Message):

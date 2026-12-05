@@ -134,6 +134,7 @@ use the same formatting; original source text and file captions keep their exist
 | `/clone POST_LINK` | Copy files from that post onward into a new private channel |
 | One private invite link | Join, or request admin approval, using the shared account |
 | `/status` | Your ten most recent jobs and failure reasons |
+| `/speedtest` or `/speed` | Server download/upload speed and HTTP latency to Cloudflare |
 | `/cancel 12` | Cancel your pending job #12 |
 | `/cancel` | Cancel all your pending jobs |
 
@@ -144,6 +145,20 @@ the bot container to apply changes:
 ```sh
 docker compose up -d --force-recreate bot
 ```
+
+`/speedtest` runs a bounded server-to-Cloudflare HTTP test: 10 MB downloaded and
+4 MB of synthetic data uploaded, with a 45-second deadline. It reports Mbps,
+MB/s, and the median of three HTTP latency samples after connection warm-up.
+The latency is an HTTP round trip, not ICMP ping; throughput includes request and
+server-response overhead. This is a short sample, not a maximum-bandwidth test or
+a Telegram transfer benchmark. No Telegram files or credentials are sent to the
+test service. The test needs no extra configuration or public inbound port.
+
+Only one test may run, with a five-minute cooldown after each attempt (reset on
+bot restart). A test is refused during an active file transfer; new queued file
+transfers wait until it finishes. Failed, timed-out, or incomplete samples report
+an error instead of a misleading speed. The test consumes ordinary network data,
+including about 4 MB of outbound traffic. Endpoint availability may vary.
 
 MP4 videos are uploaded as playable Telegram videos, including MP4 files originally
 posted as documents. Source duration, dimensions, and streaming support are retained

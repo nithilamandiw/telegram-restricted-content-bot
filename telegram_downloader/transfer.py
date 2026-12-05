@@ -23,6 +23,7 @@ from .joins import JoinService
 from .links import parse_message_link
 from .presentation import StatusCards
 from .requests import account_request, bot_request
+from .speedtest import NetworkSpeedTest
 from .store import Job, JobStore
 
 logger = logging.getLogger(__name__)
@@ -161,6 +162,8 @@ class TransferService:
         self.active_id: int | None = None
         self.active_task: asyncio.Task | None = None
         self.stopping = False
+        self.network_lock = asyncio.Lock()
+        self.speedtest = NetworkSpeedTest(self.network_lock)
         self.cards = StatusCards(bot, store)
         self.joins = JoinService(settings, store, client, self.notify, self.wakeup)
 
@@ -218,28 +221,32 @@ class TransferService:
     async def run(self) -> None:
         while not self.stopping:
             self.wakeup.clear()
-            job = self.store.claim_next()
+            async with self.network_lock:
+                if self.stopping:
+                    return
+                job = self.store.claim_next()
+                if job is not None:
+                    # No await between claiming a job and registering its cancellable task.
+                    self.active_id = job.id
+                    self.active_task = asyncio.create_task(self.execute(job))
+                    try:
+                        await self.active_task
+                    except asyncio.CancelledError:
+                        if self.stopping or asyncio.current_task().cancelling():
+                            raise
+                    finally:
+                        self.active_id = None
+                        self.active_task = None
             if job is None:
                 try:
                     await asyncio.wait_for(self.wakeup.wait(), timeout=30)
                 except TimeoutError:
                     pass
-                continue
-            # No await between claiming a job and registering its cancellable task.
-            self.active_id = job.id
-            self.active_task = asyncio.create_task(self.execute(job))
-            try:
-                await self.active_task
-            except asyncio.CancelledError:
-                if self.stopping or asyncio.current_task().cancelling():
-                    raise
-            finally:
-                self.active_id = None
-                self.active_task = None
 
     async def stop(self) -> None:
         self.stopping = True
         self.wakeup.set()
+        await self.speedtest.stop()
         if self.active_task is not None:
             self.active_task.cancel()
             await asyncio.gather(self.active_task, return_exceptions=True)

@@ -108,6 +108,7 @@ async def serve(settings: Settings, *, handle_signals: bool = True) -> None:
                     BotCommand(command="help", description="Download instructions"),
                     BotCommand(command="clone", description="Copy files into a private channel"),
                     BotCommand(command="status", description="Your recent requests"),
+                    BotCommand(command="speedtest", description="Check server network speed"),
                     BotCommand(command="cancel", description="Cancel your pending requests"),
                 ]
             )

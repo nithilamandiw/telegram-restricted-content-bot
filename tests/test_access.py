@@ -69,13 +69,15 @@ async def test_all_commands_and_downloads_enforce_allowlist(settings, store, cli
                 "/start",
                 "/help",
                 "/status",
+                "/speedtest",
+                "/speed",
                 "/clone https://t.me/channel/2",
                 f"/cancel {owner_job.id}",
                 "https://t.me/channel/2",
             ]
         ):
             await dispatcher.feed_update(bot, Update(update_id=index, message=message(999, text)))
-        assert len(session.requests) == 6
+        assert len(session.requests) == 8
         assert all("private" in request.text for request in session.requests)
         assert store.list_for_user(999) == []
         assert store.list_for_user(101)[0].state == "queued"
