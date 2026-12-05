@@ -28,6 +28,14 @@ from .store import Job, JobStore
 logger = logging.getLogger(__name__)
 
 
+def log_transfer(job_id: int, stage: str, size: int, started: float) -> None:
+    elapsed = max(time.monotonic() - started, 0.001)
+    logger.info(
+        "Job %s %s completed: %s bytes in %.2f s (%.2f MiB/s)",
+        job_id, stage, size, elapsed, size / elapsed / (1024 * 1024),
+    )
+
+
 def is_text_post(message) -> bool:
     return bool(getattr(message, "message", "")) and (
         isinstance(getattr(message, "media", None), types.MessageMediaWebPage)
@@ -86,21 +94,47 @@ class Progress:
         self.interval = interval
         self.filename: str | None = None
         self.last_update = 0.0
+        self._task: asyncio.Task | None = None
 
     async def update(self, stage: str, current: int = 0, total: int = 0, *, force=False):
         now = time.monotonic()
-        if not force and now - self.last_update < self.interval:
+        if not force and (
+            now - self.last_update < self.interval
+            or self._task is not None and not self._task.done()
+        ):
             return
+        if force:
+            # A late byte update must not overwrite a stage change or final card.
+            await self.close()
         self.last_update = now
-        try:
-            # Progress is best effort; rate limits should never stall the media stream.
-            await self.cards.show(
-                self.job, stage=stage, current=current, total=total, filename=self.filename
+        if force:
+            await self._show(stage, current, total)
+        else:
+            # Media chunks must not wait for a Telegram status-message round trip.
+            # Keep at most one pending edit; never queue one task per chunk.
+            self._task = asyncio.create_task(
+                self._show(stage, current, total), name=f"progress-{self.job.id}"
             )
+
+    async def _show(self, stage: str, current: int, total: int) -> None:
+        try:
+            async with asyncio.timeout(3):
+                await self.cards.show(
+                    self.job, stage=stage, current=current, total=total, filename=self.filename
+                )
         except TelegramRetryAfter as exc:
-            self.last_update = now + exc.retry_after
-        except (TelegramAPIError, TelegramNetworkError):
+            self.last_update = time.monotonic() + exc.retry_after
+        except (TelegramAPIError, TelegramNetworkError, TimeoutError):
             pass
+        except Exception as exc:
+            # Optional UI failures must not break a transfer or leak raw API errors.
+            logger.warning("Job %s progress update failed (%s)", self.job.id, type(exc).__name__)
+
+    async def close(self) -> None:
+        task, self._task = self._task, None
+        if task is not None:
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
 
 
 class ProgressFile(FSInputFile):
@@ -309,6 +343,8 @@ class TransferService:
             self.store.set_state(job.id, "failed", text)
             logger.warning("Job %s failed (%s)", job.id, type(exc).__name__)
             await self.notify(job, f"Job #{job.id} failed: {text}")
+        finally:
+            await progress.close()
 
     @asynccontextmanager
     async def downloaded_media(self, job: Job, message, progress: Progress):
@@ -343,6 +379,7 @@ class TransferService:
                     message, file=str(destination), progress_callback=download_progress
                 )
 
+            started = time.monotonic()
             result = await account_request(download)
             if not result:
                 raise TransferError("Telegram did not provide a downloadable file for this post.")
@@ -353,6 +390,7 @@ class TransferService:
                 raise TransferError("This file exceeds the configured upload size limit.")
             if not downloaded.stat().st_size:
                 raise TransferError("Telegram returned an empty file.")
+            log_transfer(job.id, "download", downloaded.stat().st_size, started)
             yield downloaded
         finally:
             if directory is not None:
@@ -399,4 +437,6 @@ class TransferService:
                     request_timeout=self.settings.transfer_timeout_seconds,
                 )
 
+            started = time.monotonic()
             await bot_request(upload, upload=True)
+            log_transfer(job.id, "upload", downloaded.stat().st_size, started)

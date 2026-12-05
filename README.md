@@ -5,6 +5,10 @@ through one shared user account and returns its text as a message or its media a
 inline MP4 video or original document. Python 3.12, Telethon, aiogram, SQLite,
 and a local Telegram Bot API server.
 
+File transfers use `cryptg` for native Telegram encryption/decryption. Progress
+card edits run in the background so a slow status update does not pause media
+chunks. Completed download/upload timings are logged separately in MiB/s.
+
 **This branch (`main-aws`) targets AWS EC2.** Start with the
 [EC2 deployment guide](docs/ec2.md) to install Docker, configure credentials, and run
 the bot on Ubuntu. SQLite, the account session, and Bot API cache persist on the

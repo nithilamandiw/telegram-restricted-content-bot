@@ -10,6 +10,7 @@ requires-python = ">=3.12,<3.16"
 dependencies = [
     "aiogram==3.32.0",
     "Telethon==1.45.0",
+    "cryptg==0.6.1",
     "python-dotenv==1.2.1",
 ]
 

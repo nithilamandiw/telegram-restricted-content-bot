@@ -8,6 +8,7 @@ import logging
 import secrets
 import shutil
 import tempfile
+import time
 from pathlib import Path
 
 from aiogram.exceptions import TelegramAPIError
@@ -17,7 +18,7 @@ from telethon import errors, functions, types, utils
 from .errors import SourceAccessError, StorageError, TransferError, user_error
 from .links import parse_message_link
 from .requests import account_request, bot_request
-from .transfer import Progress, caption_text
+from .transfer import Progress, caption_text, log_transfer
 
 logger = logging.getLogger(__name__)
 
@@ -152,6 +153,8 @@ class CloneService:
             self.store.set_state(job.id, "failed", user_error(exc))
             logger.warning("Clone %s failed (%s)", job.id, type(exc).__name__)
             await self.transfers.notify(job, user_error(exc))
+        finally:
+            await progress.close()
 
     @staticmethod
     def fatal(exc):
@@ -411,7 +414,9 @@ class CloneService:
                         )
                     )
 
+                started = time.monotonic()
                 staged = await account_request(upload)
+                log_transfer(job.id, "clone-upload", path.stat().st_size, started)
                 document = staged.document
                 info.update(
                     media_id=document.id,

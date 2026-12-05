@@ -14,6 +14,7 @@ from aiogram.client.session.aiohttp import AiohttpSession
 from aiogram.client.telegram import TelegramAPIServer
 from aiogram.types import BotCommand
 from telethon import TelegramClient
+from telethon.crypto import aes
 from telethon.sessions import StringSession
 
 from .config import Settings
@@ -83,6 +84,8 @@ async def serve(settings: Settings, *, handle_signals: bool = True) -> None:
     if not settings.telegram_session and not settings.session_path.exists():
         raise RuntimeError("No shared account session found. Run the login command first.")
     client = account_client(settings)
+    backend = "cryptg" if aes.cryptg else "libssl" if aes.libssl.encrypt_ige else "Python"
+    logger.info("Telegram encryption backend: %s", backend)
     bot = make_bot(settings)
     store = JobStore(settings.jobs_path, database_url=settings.database_url)
     service = TransferService(settings, store, client, bot)

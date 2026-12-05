@@ -223,11 +223,44 @@ with `sudo bash scripts/ec2.sh run --rm --no-deps bot python -m telegram_downloa
 then stop `bot-api` before enabling the old worker. EC2 SQLite jobs are not copied
 back into Heroku PostgreSQL.
 
+## Investigating slow transfers
+
+The bot includes `cryptg`, the native accelerator
+[recommended by Telethon](https://docs.telethon.dev/en/stable/basic/installation.html).
+Startup logs report `Telegram encryption backend: cryptg`. It accelerates the
+account's downloads and clone uploads; ordinary bot uploads use the separate Bot
+API container. Progress-card network requests run in the background with at most
+one pending edit, so they do not block each media chunk.
+
+After a transfer completes, the bot logs separate `download completed` and
+`upload completed` entries with bytes, elapsed seconds, and effective MiB/s. Clone
+uploads use `clone-upload completed`. These timings include retry/rate-limit waits
+and server processing; they are not raw network benchmarks. Source URLs, tokens,
+and filenames are excluded from these timing logs.
+
+While reproducing the slow transfer, collect:
+
+```sh
+sudo bash scripts/ec2.sh stats --no-stream
+sudo bash scripts/ec2.sh logs --since 10m --tail 100 bot
+```
+
+High CPU usage can indicate encryption/processing limits; also check EC2 CPU credit
+balance for a T3 instance. Low CPU with low throughput can reflect Telegram
+limits, network latency, or sequential file requests. Instance burst bandwidth
+does not guarantee Telegram transfer speed. Measure before changing instance size
+or region. Two bot deployments using the same user account still share that
+account's Telegram limits.
+
+To apply a performance update, finish/cancel the current transfer, then run
+`git pull --ff-only` and `sudo bash scripts/ec2-deploy.sh` in `~/telegram-bot`.
+Rebuilding is required to install updated Python dependencies inside the image.
+
 ## Verification boundary
 
 Verified locally on December 5, 2026:
 
-- Application suite: 207 passed; 20 PostgreSQL cases skipped because no disposable
+- Application suite: 212 passed; 20 PostgreSQL cases skipped because no disposable
   PostgreSQL test database was configured.
 - Ruff, shell syntax, and Git whitespace checks passed.
 - Rendered EC2 Compose configuration verified private networking, persistent paths,
@@ -235,6 +268,9 @@ Verified locally on December 5, 2026:
 - Simulated deployment verified that failed validation does not replace running
   containers, and that preflight validation avoids the running worker's file lock.
 - The Ubuntu setup script rejected execution on macOS before making changes.
+- Native `cryptg` encryption/decryption passed a local round-trip check. Tests
+  cover slow progress edits, bounded background work, cancellation, rate limits,
+  and transfer timing logs. Live EC2 throughput has not been benchmarked.
 
 Docker was not running locally, so image builds and container startup were not
 tested. Real EC2 boot, Telegram login, large-file throughput, and the Heroku

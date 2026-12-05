@@ -11,7 +11,7 @@ aiogram==3.32.0 \
     --hash=sha256:5cd85dc111f83c303b5716e1740d2add39bf35fbf5292e821528b27b150d6dc0
     # via
     #   -c requirements.lock
-    #   telegram-download-bot (pyproject.toml)
+    #   telegram-restricted-content-bot (pyproject.toml)
 aiohappyeyeballs==2.7.1 \
     --hash=sha256:065665c041c42a5938ed220bdcd7230f22527fbec085e1853d2402c8a3615d9d \
     --hash=sha256:9243213661e29250eb41368e5daa826fc017156c3b8a11440826b2e3ed376472
@@ -207,6 +207,64 @@ certifi==2026.10.23 \
     # via
     #   -c requirements.lock
     #   aiogram
+cryptg==0.6.1 \
+    --hash=sha256:1ec919cd2872f090eb3adb77662cdd7c969a91145f99817590b63ef1a15ac6d6 \
+    --hash=sha256:1eec66bb14aa4c030c7b191542e3fd52b9218a5c8d9b41a38830e1b9c4bd3f8f \
+    --hash=sha256:2194431bc5742b1ea5a431b86485af90ad1cf51ab739f5f49e731719c0fedaf6 \
+    --hash=sha256:2796055bcb73f901c7cdce0ed038bc166ad356b34a0fe9df7318d78404bc83b4 \
+    --hash=sha256:288b160956c60b20661c2df24177a17194fa931a3cbaba3af655cacba19eab25 \
+    --hash=sha256:31982ba70f5612a33072ed6e74168fc4d9a28f4124dc2422dd576f6316bd9521 \
+    --hash=sha256:3382543c117e62f4c06f1f612f307628e7552dc462489704a6bdc3045ac50b0e \
+    --hash=sha256:34f572bda09faa9e88551352832023a973fdd98107ddaa86d87e452aa3f40df9 \
+    --hash=sha256:3869bfcfe5209df1d670d037574b902e9ffdd9c5696dd4058d5d3943dab16561 \
+    --hash=sha256:40186b3b1b47360f3c6093b10f2780de6ad49eb189fe1cfbc0fda3ba6daa122b \
+    --hash=sha256:4a46ce56978609bec82b9893964940c9381fd8e4802d4961d08afdfdae51d8ba \
+    --hash=sha256:502b502b3bc711ddf5d235598ed97bc9f744f0ebc16e963c0b547fcbe1340ea3 \
+    --hash=sha256:58ca0d0eddb15d568ac14a4f10c1f7e341c283facb86052ba000129a6ea715a3 \
+    --hash=sha256:5ccd33f53fe8ef67dc7a60bfc8fd86be1871a6f3b8b3dff21dd1a85c764d0f0c \
+    --hash=sha256:61f6df2e09cdd1e554e518e04237197ffab49ec7d7df8ecfb047ec711d2a2e33 \
+    --hash=sha256:6590f2a28954c6485d02ed96a6ede5d0934d6abfb0f225b27ba837216c93bf68 \
+    --hash=sha256:66e6be494efc85233d60ee77aa2359a91c44b3bde12d9258539e57798a0a9ce5 \
+    --hash=sha256:688c5cbad369a24faba53db91b76b159711e7626fc61798de155357190537961 \
+    --hash=sha256:7235424855c0d6ece02d73de88bb54c0c9a9567943f9923fa9aaac0ea46fef8a \
+    --hash=sha256:75a57c2f0442530e013839fae32510920321686f0749d3e63a665ff7a721d7b0 \
+    --hash=sha256:774c9e402da7ea842d6107acac456dcda41339cd68b91a8c14a08ddebe8dbef6 \
+    --hash=sha256:78ef5beb202a54326097e39574ed4453391f268c2181081e09f3356530240345 \
+    --hash=sha256:7be22290a2e2398b8805b7cd1a33c6905611c0ee0c9b20ca0e3767c598c36705 \
+    --hash=sha256:7e10be55eafbbd6a079798ec94f3eda0be953e075a66de498cd62244b0c38d01 \
+    --hash=sha256:828473da40dd84e0113f9c4530f76e36f38478f07059cac5319ec82f6daaeabc \
+    --hash=sha256:82964bc959e22b8af5c3db184fa77f135cfaf3e07d23141ef0c55bfda8a0ba6d \
+    --hash=sha256:84643932740a936043a6f0767177b939d97aba0afb3242de4dcbf05f1257fe34 \
+    --hash=sha256:8d9e65eb0471185b6adb9c9ef9e8502db07ecc78b6e1baefd738dd9a0fe9eadf \
+    --hash=sha256:8e14974828f31a69a0f4aef9b4880e5ddfe8974278ea614bbae27cd598a8c1bc \
+    --hash=sha256:8e408b0140e0b87c213c30f2fd2571e2277ea0f199c0ebdeb35f333c9adf8a74 \
+    --hash=sha256:8e67c956c326b1fa9e0992fb8ba70a48c13e8132d30a2cd25dd84998b0827c12 \
+    --hash=sha256:9bb95deea541c93aabdf2556e875eb68dabf5169a906efbbc0745d26d0b609a2 \
+    --hash=sha256:aadeb6f7bc5507761cd238291f312475aa19eaea1556f2b2851494bcbfba4576 \
+    --hash=sha256:ab9e7a579ab6ae8e250d888721ee10b4d3fb6d54735aa163a7d8e094d13ff4db \
+    --hash=sha256:acc107939d00e3a3e9ba59816613eba1b9479d48e10e06a068fcd9eefb9c5fd8 \
+    --hash=sha256:af0370c1f6e02de8b48a7d4dde242d3a7bdb70b8592af6164791cbfe95f22108 \
+    --hash=sha256:b9f606fc231950589d0ab692ea47532d7ade80368219af9d803331081568a2a6 \
+    --hash=sha256:bd1a18069c7985b06ad394cf0512ff03fd5f924ad60c6a5fceaca5d7ef7be62e \
+    --hash=sha256:c36b3d54c1deda64350cb110e31c56cabc7d47e45a5907310263327ab31ca29b \
+    --hash=sha256:c93ce30d3bed88afd22923b28d33205b9520049407ff49f3f0a85f9de293beb6 \
+    --hash=sha256:cfc737c505490bd09ed18a33972a24683e5f5e6664cb0e57b0b4f9e704707c9b \
+    --hash=sha256:d1100e2593a13cf406c7a31b9f006b4c4e664bcddd35569c4e6cd5bd4d45cd39 \
+    --hash=sha256:d37c8b220ab845084f5fca73af1624a071086468f7e323d2ad7cc7196b51a3bd \
+    --hash=sha256:d44a101e756f3f24017f71c6b24565a773c0a1832dccd5fc0cef308ac7e77fa1 \
+    --hash=sha256:d45543ef0f47e74811141c07c8782b54450044aa9a4570fcc86c730e6cd3eb7e \
+    --hash=sha256:d9fe36e711118d491a72179d61d81cc42d190cacf856449e044f362e434bdea7 \
+    --hash=sha256:dafd92c65fe462cb83cb59a4e4fc9059a78b56f93eb166ccd80f03b363b1eb4e \
+    --hash=sha256:dcbe2c3d2e5cc924769ab93547296d78f99b828d3471c9c90efd580d409a63e0 \
+    --hash=sha256:dd9a0c60f0b09d6ce54c94578538341a0000c957c1f3075e0869298b3abb0565 \
+    --hash=sha256:e5a3016089e834b03fdb12bc89ca7fbdc515666166f89a8eb17306892c4901d0 \
+    --hash=sha256:ec79ef69eda694c7e71a3ffef91a0cc353099ec14cee5c3038567c4ae313d634 \
+    --hash=sha256:ed1b548f31987a6069dd70e25468bff2dd2fd1bb7bcbc94bdc4d7d5ac8131c67 \
+    --hash=sha256:f11c256e02a31a8e1f843de309e8e08b522cfc504f18206200c50d048f7ebb38 \
+    --hash=sha256:f1629cf20dd9005ac6a34c102fb1062ed4994ff67320ee33a29766ce7a10cda5
+    # via
+    #   -c requirements.lock
+    #   telegram-restricted-content-bot (pyproject.toml)
 frozenlist==1.8.0 \
     --hash=sha256:0325024fe97f94c41c08872db482cf8ac4800d80e79222c6b0b7b162d5b13686 \
     --hash=sha256:032efa2674356903cd0261c4317a561a6850f3ac864a63fc1583147fb05a79b0 \
@@ -656,7 +714,7 @@ propcache==0.5.4 \
 psycopg==3.3.9 \
     --hash=sha256:87c1d85c3e0e88e811d3c0b3808f947bd967c6faf34af6cd86fd021f77793d6c \
     --hash=sha256:d2d7d04a1ce6dab4f5b27316bea3b52585cafa2f2d631e5b09dd69823f5c26f6
-    # via telegram-download-bot (pyproject.toml)
+    # via telegram-restricted-content-bot (pyproject.toml)
 psycopg-binary==3.3.9 \
     --hash=sha256:0793764fac48b5f0bf4d7154e38c60def4fa0cce16caa60b737f770bd29016ac \
     --hash=sha256:08689018e9169ca8e6769f5b3f2ce748442bda95b5f1ec260995a8ff63e6d6a4 \
@@ -891,7 +949,7 @@ python-dotenv==1.2.1 \
     --hash=sha256:b81ee9561e9ca4004139c6cbba3a238c32b03e4894671e181b671e8cb8425d61
     # via
     #   -c requirements.lock
-    #   telegram-download-bot (pyproject.toml)
+    #   telegram-restricted-content-bot (pyproject.toml)
 rsa==4.9.1 \
     --hash=sha256:68635866661c6836b8d39430f97a996acbd61bfa49406748ea243539fe239762 \
     --hash=sha256:e7bdbfdb5497da4c07dfd35530e1a902659db6ff241e39d9953cad06ebd0ae75
@@ -903,7 +961,7 @@ telethon==1.45.0 \
     --hash=sha256:4cb7ae269b8ab9dad9fc490b859f0bc2f885121e990f5b20407b1faa0db2a1d9
     # via
     #   -c requirements.lock
-    #   telegram-download-bot (pyproject.toml)
+    #   telegram-restricted-content-bot (pyproject.toml)
 typing-extensions==4.16.0 \
     --hash=sha256:481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8 \
     --hash=sha256:dc983d19a509c94dba722ee6abd33940f7c05a89e243c47e907eb4db6f1a43e5

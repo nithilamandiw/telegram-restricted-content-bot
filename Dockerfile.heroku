@@ -3,7 +3,7 @@ ARG BOT_API_IMAGE=aiogram/telegram-bot-api:latest
 FROM ${BOT_API_IMAGE}
 
 USER root
-RUN apk add --no-cache python3 py3-pip \
+RUN apk add --no-cache python3 py3-pip libgcc \
     && python3 -m venv /opt/venv
 ENV PATH="/opt/venv/bin:$PATH" \
     PYTHONDONTWRITEBYTECODE=1 \
@@ -13,7 +13,10 @@ ENV PATH="/opt/venv/bin:$PATH" \
     BOT_API_BASE_URL=http://127.0.0.1:8081
 WORKDIR /app
 COPY requirements-heroku.lock ./
-RUN pip install -r requirements-heroku.lock
+# cryptg has glibc wheels for EC2; Alpine builds its native extension from source.
+RUN apk add --no-cache --virtual .crypto-build build-base cargo python3-dev \
+    && pip install -r requirements-heroku.lock \
+    && apk del .crypto-build
 COPY pyproject.toml ./
 COPY telegram_downloader ./telegram_downloader
 RUN pip install --no-deps .
