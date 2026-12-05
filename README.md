@@ -5,6 +5,12 @@ through one shared user account and returns its text as a message or its media a
 inline MP4 video or original document. Python 3.12, Telethon, aiogram, SQLite,
 and a local Telegram Bot API server.
 
+**This branch (`main-aws`) targets AWS EC2.** Start with the
+[EC2 deployment guide](docs/ec2.md) to install Docker, configure credentials, and run
+the bot on Ubuntu. SQLite, the account session, and Bot API cache persist on the
+instance's EBS disk. The two containers restart automatically with Docker.
+No Heroku dyno, managed database, domain, or public web port is required.
+
 - Public channel, private channel/group, and topic message links.
 - Text posts with line breaks and emoji; long text is split into ordered messages.
 - `/clone POST_LINK`: copy files from that post onward into a new private channel,
@@ -247,7 +253,7 @@ An uncertain skipped-report delivery is reported on the card and is not silently
 | `BOT_API_BASE_URL` | `http://127.0.0.1:8081`; Compose overrides to `http://bot-api:8081` |
 | `MAX_FILE_BYTES` | `2000000000`; may be lowered |
 | `MAX_PENDING_PER_USER` | `5`, including the active job and posts awaiting approval |
-| `MIN_FREE_DISK_BYTES` | `67108864`; disk reserve for downloads |
+| `MIN_FREE_DISK_BYTES` | Native default `67108864`; `.env.example` and EC2 use `1073741824` (1 GiB) |
 | `TRANSFER_TIMEOUT_SECONDS` | `7200`; total time for a transfer, or per file for `/clone` |
 | `PROGRESS_INTERVAL_SECONDS` | `5`; minimum interval between progress edits |
 | `BOT_API_IMAGE` | `aiogram/telegram-bot-api:latest`; set an image digest for a fixed deployment |
@@ -307,9 +313,12 @@ than credentials, source links, raw Telegram errors, or token-bearing request UR
 The live validation checklist and its current status are in
 [docs/verification.md](docs/verification.md).
 
-## Heroku deployment
+## Legacy Heroku deployment
 
-For Heroku's **Cedar container stack**, use [docs/heroku.md](docs/heroku.md).
+For the old Heroku deployment, see [docs/heroku.md](docs/heroku.md).
+New deployments on this branch should follow [docs/ec2.md](docs/ec2.md), including
+the Heroku cutover steps. The legacy files remain available for rollback/reference.
+For Heroku's **Cedar container stack**, the following still applies:
 `Dockerfile.heroku` bundles the private Bot API server and bot in one worker dyno;
 `heroku.yml` supplies the worker definition. This variant uses `DATABASE_URL` for
 PostgreSQL and `TELEGRAM_SESSION` for the exported account session instead of relying

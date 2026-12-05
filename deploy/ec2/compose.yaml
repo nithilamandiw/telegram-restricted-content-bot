@@ -1,0 +1,11 @@
+# Used together with the root compose.yaml by scripts/ec2.sh.
+services:
+  bot:
+    environment:
+      # EC2 stores the queue on EBS. Never inherit a stale Heroku database URL.
+      DATABASE_URL: ""
+      MIN_FREE_DISK_BYTES: ${MIN_FREE_DISK_BYTES:-1073741824}
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL

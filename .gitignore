@@ -15,3 +15,6 @@ telegram-session*.txt
 *.sqlite*
 dist/
 build/
+backups/
+*.pem
+*.key

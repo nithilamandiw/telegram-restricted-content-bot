@@ -191,3 +191,56 @@ async def test_cloud_mode_requires_the_bundled_api_url(settings):
             replace(cloud_settings(settings), bot_api_base_url="http://other:8081"),
             stop=asyncio.Event(),
         )
+
+
+@pytest.mark.parametrize("migration", [False, True])
+async def test_cutover_logs_out_after_worker_stops_before_api_stops(
+    settings, monkeypatch, migration
+):
+    process = FakeServer()
+    started, cleaned, stop = asyncio.Event(), asyncio.Event(), asyncio.Event()
+    monkeypatch.setenv("HEROKU_LOGOUT_ON_STOP", "1" if migration else "0")
+    monkeypatch.setattr(heroku.asyncio, "create_subprocess_exec", AsyncMock(return_value=process))
+
+    async def app(*args, **kwargs):
+        started.set()
+        try:
+            await asyncio.Event().wait()
+        finally:
+            cleaned.set()
+
+    async def logout(config):
+        assert cleaned.is_set()
+        assert not process.terminated
+
+    logout_mock = AsyncMock(side_effect=logout)
+    monkeypatch.setattr(heroku, "serve", app)
+    monkeypatch.setattr(heroku, "logout_local", logout_mock)
+    task = asyncio.create_task(heroku.run(cloud_settings(settings), stop=stop))
+    await asyncio.wait_for(started.wait(), timeout=2)
+    stop.set()
+    await asyncio.wait_for(task, timeout=2)
+    assert logout_mock.await_count == int(migration)
+    assert process.terminated
+
+
+async def test_cutover_logout_failure_still_stops_api(settings, monkeypatch):
+    process = FakeServer()
+    started, stop = asyncio.Event(), asyncio.Event()
+    monkeypatch.setenv("HEROKU_LOGOUT_ON_STOP", "1")
+    monkeypatch.setattr(heroku.asyncio, "create_subprocess_exec", AsyncMock(return_value=process))
+
+    async def app(*args, **kwargs):
+        started.set()
+        await asyncio.Event().wait()
+
+    monkeypatch.setattr(heroku, "serve", app)
+    monkeypatch.setattr(
+        heroku, "logout_local", AsyncMock(side_effect=RuntimeError("Logout failed"))
+    )
+    task = asyncio.create_task(heroku.run(cloud_settings(settings), stop=stop))
+    await asyncio.wait_for(started.wait(), timeout=2)
+    stop.set()
+    with pytest.raises(RuntimeError, match="Logout failed"):
+        await asyncio.wait_for(task, timeout=2)
+    assert process.terminated

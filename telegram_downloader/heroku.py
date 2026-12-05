@@ -8,7 +8,7 @@ import os
 import signal
 
 from .config import Settings
-from .main import account_lock, configure_logging, serve
+from .main import account_lock, configure_logging, logout_local, serve
 
 logger = logging.getLogger(__name__)
 
@@ -56,12 +56,14 @@ async def run(settings: Settings, *, stop: asyncio.Event | None = None) -> None:
     bot_task = asyncio.create_task(serve(settings, handle_signals=False))
     server_task = asyncio.create_task(process.wait())
     stopping = asyncio.create_task(stop.wait())
+    graceful_stop = False
     try:
         logger.info("Bundled local API started on loopback; starting the bot worker.")
         done, _ = await asyncio.wait(
             [bot_task, server_task, stopping], return_when=asyncio.FIRST_COMPLETED
         )
         if stopping in done:
+            graceful_stop = True
             return
         if server_task in done:
             raise RuntimeError("The bundled Telegram API server exited.")
@@ -71,6 +73,10 @@ async def run(settings: Settings, *, stop: asyncio.Event | None = None) -> None:
         bot_task.cancel()
         try:
             await asyncio.wait_for(asyncio.gather(bot_task, return_exceptions=True), timeout=20)
+            # Opt-in cutover only: the worker must stop before logging out, and its
+            # bundled API must still be running. A one-off dyno cannot reach it.
+            if graceful_stop and os.environ.get("HEROKU_LOGOUT_ON_STOP") == "1":
+                await asyncio.wait_for(logout_local(settings), timeout=5)
         finally:
             await stop_server(process)
             server_task.cancel()

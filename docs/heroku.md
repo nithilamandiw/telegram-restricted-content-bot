@@ -1,5 +1,8 @@
 # Heroku Docker deployment
 
+> Legacy deployment reference. The `main-aws` branch now targets
+> [AWS EC2](ec2.md); use that guide for new deployments and migration.
+
 This deployment runs the Telegram bot and a private local Bot API server inside one
 worker dyno. Request history, invitation associations, status-card IDs and approval
 deadlines live in PostgreSQL. The user account is restored from `TELEGRAM_SESSION`.

@@ -171,7 +171,7 @@ async def logout_local(settings: Settings) -> None:
     try:
         await bot.delete_webhook(drop_pending_updates=False)
         await bot.log_out()
-        print("Logged out of the old local Bot API. Stop that server before starting Heroku.")
+        print("Logged out of the old local Bot API. Stop that server before starting the new one.")
     finally:
         await bot.session.close()
 
@@ -190,7 +190,7 @@ def export_session(settings: Settings, output: Path) -> None:
             handle.write(value + "\n")
         print(
             f"Session exported to {output}. "
-            "Copy its contents to Heroku's TELEGRAM_SESSION config var."
+            "Store its contents privately as TELEGRAM_SESSION on the destination host."
         )
     finally:
         client.session.close()
